@@ -1,3 +1,7 @@
+## 🔗 Repositório oficial do projeto
+
+**Link do projeto:** https://github.com/diogogil01/RoboStronda
+
 # RoboStronda — Robô de sumô autônomo
 
 **Universidade do Vale do Paraíba (UNIVAP)**  
