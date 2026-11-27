@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="940" viewBox="0 0 1240 940">
+<rect width="1240" height="940" fill="#f5f7fa"/>
+<style>text{font-family:Arial,sans-serif;fill:#142b3d}.title{font-size:35px;font-weight:bold}.sub{font-size:17px;fill:#486074}.head{font-size:21px;font-weight:bold;fill:#fff}.body{font-size:17px}.small{font-size:15px;fill:#486074}.pin{font-size:17px;font-weight:bold;fill:#142b3d}</style>
+<text x="40" y="54" class="title" text-anchor="start">RoboStronda | Diagrama de pinos</text>
+<text x="40" y="84" class="sub" text-anchor="start">ESP32-WROOM-32 • Sumô autônomo • ESP-IDF 5.4.1 • UNIVAP 2026</text>
+<rect x="44" y="115" width="1152" height="520" rx="11" fill="#ffffff" stroke="#cbd5df" stroke-width="1.5"/>
+<rect x="68" y="135" width="310" height="477" rx="11" fill="#e8eff5" stroke="#a8bbc9" stroke-width="1.5"/>
+<rect x="68" y="135" width="310" height="48" rx="11" fill="#193d57" stroke="none" stroke-width="1.5"/>
+<text x="223" y="166" class="head" text-anchor="middle">ESP32-WROOM-32</text>
+<text x="350" y="211" class="pin" text-anchor="end">GPIO25</text>
+<path d="M378 205 H750" stroke="#537694" stroke-width="2.5" fill="none"/>
+<text x="770" y="211" class="pin" text-anchor="start">AIN1</text>
+<text x="350" y="239" class="pin" text-anchor="end">GPIO26</text>
+<path d="M378 233 H750" stroke="#537694" stroke-width="2.5" fill="none"/>
+<text x="770" y="239" class="pin" text-anchor="start">AIN2</text>
+<text x="350" y="267" class="pin" text-anchor="end">GPIO33</text>
+<path d="M378 261 H750" stroke="#537694" stroke-width="2.5" fill="none"/>
+<text x="770" y="267" class="pin" text-anchor="start">PWMA</text>
+<text x="350" y="295" class="pin" text-anchor="end">GPIO16</text>
+<path d="M378 289 H750" stroke="#537694" stroke-width="2.5" fill="none"/>
+<text x="770" y="295" class="pin" text-anchor="start">BIN1</text>
+<text x="350" y="323" class="pin" text-anchor="end">GPIO17</text>
+<path d="M378 317 H750" stroke="#537694" stroke-width="2.5" fill="none"/>
+<text x="770" y="323" class="pin" text-anchor="start">BIN2</text>
+<text x="350" y="351" class="pin" text-anchor="end">GPIO18</text>
+<path d="M378 345 H750" stroke="#537694" stroke-width="2.5" fill="none"/>
+<text x="770" y="351" class="pin" text-anchor="start">PWMB</text>
+<text x="350" y="379" class="pin" text-anchor="end">GPIO27</text>
+<path d="M378 373 H750" stroke="#537694" stroke-width="2.5" fill="none"/>
+<text x="770" y="379" class="pin" text-anchor="start">STBY</text>
+<rect x="750" y="135" width="422" height="256" rx="11" fill="none" stroke="#9ab3c7" stroke-width="1.5"/>
+<rect x="750" y="135" width="422" height="42" rx="11" fill="#235777" stroke="none" stroke-width="1.5"/>
+<text x="765" y="163" class="head" text-anchor="start">TB6612FNG — ponte H</text>
+<text x="1004" y="217" class="body" text-anchor="start">AO1 / AO2</text>
+<text x="1004" y="242" class="small" text-anchor="start">→ Motor A</text>
+<text x="1004" y="301" class="body" text-anchor="start">BO1 / BO2</text>
+<text x="1004" y="326" class="small" text-anchor="start">→ Motor B</text>
+<text x="350" y="447" class="pin" text-anchor="end">GPIO23</text>
+<path d="M378 441 H750" stroke="#217e78" stroke-width="2.5" fill="none"/>
+<text x="770" y="447" class="pin" text-anchor="start">TRIG</text>
+<text x="350" y="475" class="pin" text-anchor="end">GPIO22</text>
+<path d="M378 469 H750" stroke="#217e78" stroke-width="2.5" fill="none"/>
+<text x="770" y="475" class="pin" text-anchor="start">ECHO</text>
+<rect x="750" y="398" width="422" height="86" rx="11" fill="none" stroke="#9fc3be" stroke-width="1.5"/>
+<rect x="750" y="398" width="422" height="30" rx="11" fill="#217e78" stroke="none" stroke-width="1.5"/>
+<text x="765" y="421" class="head" text-anchor="start">HC-SR04 frontal</text>
+<text x="940" y="475" class="small" text-anchor="start">ECHO: máximo 3,3 V</text>
+<text x="350" y="540" class="pin" text-anchor="end">GPIO34</text>
+<path d="M378 534 H750" stroke="#a16d33" stroke-width="2.5" fill="none"/>
+<rect x="750" y="513" width="422" height="39" rx="11" fill="#fff7e9" stroke="#d2b58a" stroke-width="1.5"/>
+<text x="770" y="540" class="pin" text-anchor="start">DO • TCRT5000 frontal</text>
+<text x="350" y="592" class="pin" text-anchor="end">GPIO36 (SP/VP)</text>
+<path d="M378 586 H750" stroke="#a16d33" stroke-width="2.5" fill="none"/>
+<rect x="750" y="565" width="422" height="39" rx="11" fill="#fff7e9" stroke="#d2b58a" stroke-width="1.5"/>
+<text x="770" y="592" class="pin" text-anchor="start">DO • TCRT5000 traseiro</text>
+<rect x="44" y="655" width="364" height="188" rx="11" fill="#fff" stroke="#cbd5df" stroke-width="1.5"/>
+<rect x="44" y="655" width="364" height="42" rx="11" fill="#193d57" stroke="none" stroke-width="1.5"/>
+<text x="59" y="683" class="head" text-anchor="start">Alimentação da ponte H</text>
+<text x="59" y="724" class="body" text-anchor="start">LiPo 3S → chave → VM</text>
+<text x="59" y="749" class="body" text-anchor="start">VCC lógico → 3,3 V</text>
+<text x="59" y="774" class="body" text-anchor="start">GND → terra comum</text>
+<text x="59" y="799" class="body" text-anchor="start">STBY → GPIO27</text>
+<rect x="438" y="655" width="364" height="188" rx="11" fill="#fff" stroke="#cbd5df" stroke-width="1.5"/>
+<rect x="438" y="655" width="364" height="42" rx="11" fill="#193d57" stroke="none" stroke-width="1.5"/>
+<text x="453" y="683" class="head" text-anchor="start">Alimentação ESP32</text>
+<text x="453" y="724" class="body" text-anchor="start">LiPo 3S → chave → LM2596</text>
+<text x="453" y="749" class="body" text-anchor="start">LM2596 OUT+ → VIN/5V</text>
+<text x="453" y="774" class="body" text-anchor="start">LM2596 OUT− → GND</text>
+<text x="453" y="799" class="body" text-anchor="start">Saída regulada para 5 V</text>
+<rect x="832" y="655" width="364" height="188" rx="11" fill="#fff" stroke="#cbd5df" stroke-width="1.5"/>
+<rect x="832" y="655" width="364" height="42" rx="11" fill="#193d57" stroke="none" stroke-width="1.5"/>
+<text x="847" y="683" class="head" text-anchor="start">Sensores</text>
+<text x="847" y="724" class="body" text-anchor="start">TCRT5000: DO em 3,3 V</text>
+<text x="847" y="749" class="body" text-anchor="start">AO dos TCRT: desconectado</text>
+<text x="847" y="774" class="body" text-anchor="start">HC-SR04: ECHO protegido</text>
+<text x="847" y="799" class="body" text-anchor="start">Todos os GND em comum</text>
+<text x="44" y="880" class="small" text-anchor="start">Observação: HC-SR04 convencional requer 5 V e adaptação de nível no ECHO.</text>
+<text x="44" y="905" class="small" text-anchor="start">GPIO34 e GPIO36 são apenas entradas. Consulte PINAGEM.md antes de energizar.</text>
+</svg>

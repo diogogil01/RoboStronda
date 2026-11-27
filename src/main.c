@@ -1,206 +1,194 @@
-// RoboStronda: 2 motores e 3 botoes via Wi-Fi (ESP-IDF, sem Arduino)
+/* RoboStronda - UNIVAP - Projeto em Sistemas Embarcados
+ * Firmware de sumo autonomo em C / ESP-IDF 5.4.1.
+ * Equipe: Diogo Gil de Oliveira, Eduardo Peron, Gustavo Albano Nunes.
+ */
+#include <stdint.h>
 #include <stdbool.h>
-#include <string.h>
-
+#include <stdio.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "driver/gpio.h"
-#include "esp_err.h"
-#include "esp_event.h"
-#include "esp_http_server.h"
-#include "esp_log.h"
-#include "esp_netif.h"
 #include "esp_timer.h"
-#include "esp_wifi.h"
-#include "nvs_flash.h"
+#include "esp_rom_sys.h"
+#include "esp_err.h"
 
-#define WIFI_NOME  "RoboStronda"
-#define WIFI_SENHA "Robo1234"
-#define TEMPO_MOTOR_US 2000000ULL
-
-// Canal A = roda esquerda (confira a posicao real no robo)
 #define AIN1 GPIO_NUM_25
 #define AIN2 GPIO_NUM_26
 #define PWMA GPIO_NUM_33
-
-// Canal B = roda direita (confira a posicao real no robo)
 #define BIN1 GPIO_NUM_16
 #define BIN2 GPIO_NUM_17
 #define PWMB GPIO_NUM_18
-
 #define STBY GPIO_NUM_27
+#define TRIG GPIO_NUM_23
+#define ECHO GPIO_NUM_22
+#define TCRT_FRONT GPIO_NUM_34
+#define TCRT_BACK GPIO_NUM_36
 
-static const char *TAG = "RoboStronda";
-static esp_timer_handle_t timer_parada;
+// 0: sumo; 1: teste dos motores; 2: teste dos sensores de linha;
+// 3: teste do ultrassonico. Ajustar antes de compilar.
+#define MODO 0
+#define NIVEL_BRANCO_FRONT 1
+#define NIVEL_BRANCO_BACK 1
+#define SENTIDO_A 1
+#define SENTIDO_B 1
+#define DISTANCIA_ATAQUE_CM 40.0f
+#define TIMEOUT_ECHO_US 25000
+#define TEMPO_INICIAL_MS 5000
 
-static const char PAGINA[] =
-    "<!DOCTYPE html><html lang='pt-br'><head>"
-    "<meta charset='UTF-8'>"
-    "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-    "<title>RoboStronda</title>"
-    "<style>body{background:#171717;color:white;font-family:Arial;"
-    "text-align:center;padding:35px 15px}"
-    "button{display:block;width:90%;max-width:320px;margin:15px auto;"
-    "padding:22px;border:0;border-radius:12px;background:#16a34a;"
-    "color:white;font-size:20px;font-weight:bold}"
-    "button:disabled{opacity:.5}p{color:#ccc}</style></head><body>"
-    "<h1>ROBOSTRONDA</h1><h3>Controle das rodas</h3>"
-    "<button onclick=\"acionar('direita')\">RODA DIREITA</button>"
-    "<button onclick=\"acionar('esquerda')\">RODA ESQUERDA</button>"
-    "<button onclick=\"acionar('ambos')\">AMBOS</button>"
-    "<p id='estado'>Pronto</p>"
-    "<script>async function acionar(qual){"
-    "const botoes=document.querySelectorAll('button');"
-    "const estado=document.getElementById('estado');"
-    "botoes.forEach(b=>b.disabled=true);"
-    "try{const r=await fetch('/'+qual,{method:'POST'});"
-    "if(!r.ok)throw Error();estado.textContent='Rodando por 2 segundos';}"
-    "catch(e){estado.textContent='Falha de comunicacao';}"
-    "setTimeout(()=>{estado.textContent='Pronto';"
-    "botoes.forEach(b=>b.disabled=false);},2200);"
-    "}</script></body></html>";
+static void esperar_ms(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
 
-// Parada automatica ou de seguranca
-static void parar_motores(void *arg)
+static void desligar_movimento(void)
 {
-    (void)arg;
     gpio_set_level(STBY, 0);
     gpio_set_level(PWMA, 0);
     gpio_set_level(PWMB, 0);
-    gpio_set_level(AIN1, 0);
-    gpio_set_level(AIN2, 0);
-    gpio_set_level(BIN1, 0);
-    gpio_set_level(BIN2, 0);
+    gpio_set_level(AIN1, 0); gpio_set_level(AIN2, 0);
+    gpio_set_level(BIN1, 0); gpio_set_level(BIN2, 0);
 }
 
-static esp_err_t girar_motores(bool esquerda, bool direita)
+// Sentido: -1 = re, 0 = parado, 1 = frente.
+static void mover(int a, int b)
 {
-    // Cancela o comando anterior, se ainda estiver ativo.
-    esp_timer_stop(timer_parada);
-    parar_motores(NULL);
+    a *= SENTIDO_A; b *= SENTIDO_B;
+    // Desabilita a ponte antes de mudar o sentido.
+    desligar_movimento();
+    gpio_set_level(AIN1, a > 0); gpio_set_level(AIN2, a < 0);
+    gpio_set_level(BIN1, b > 0); gpio_set_level(BIN2, b < 0);
+    gpio_set_level(PWMA, a != 0); gpio_set_level(PWMB, b != 0);
+    gpio_set_level(STBY, a != 0 || b != 0);
+}
 
-    // Sentido fixo: IN1 alto e IN2 baixo em cada canal.
-    gpio_set_level(AIN1, esquerda ? 1 : 0);
-    gpio_set_level(AIN2, 0);
-    gpio_set_level(PWMA, esquerda ? 1 : 0);
+static void mover_frente(void) { mover(1, 1); }
+static void mover_tras(void) { mover(-1, -1); }
+static void virar_esquerda(void) { mover(-1, 1); }
+static bool borda_front(void) { return gpio_get_level(TCRT_FRONT) == NIVEL_BRANCO_FRONT; }
+static bool borda_back(void) { return gpio_get_level(TCRT_BACK) == NIVEL_BRANCO_BACK; }
 
-    gpio_set_level(BIN1, direita ? 1 : 0);
-    gpio_set_level(BIN2, 0);
-    gpio_set_level(PWMB, direita ? 1 : 0);
-
-    gpio_set_level(STBY, 1);
-    esp_err_t resultado = esp_timer_start_once(timer_parada, TEMPO_MOTOR_US);
-    if (resultado != ESP_OK) {
-        parar_motores(NULL);
+// Mede o pulso ECHO, com limite de espera para evitar bloqueio permanente.
+// Retorna -1 quando nao existe uma leitura valida.
+static float ler_distancia_cm(void)
+{
+    int64_t limite = esp_timer_get_time() + TIMEOUT_ECHO_US;
+    while (gpio_get_level(ECHO)) {
+        if (esp_timer_get_time() >= limite) return -1.0f;
     }
-    return resultado;
-}
-
-static esp_err_t pagina_handler(httpd_req_t *req)
-{
-    httpd_resp_set_type(req, "text/html; charset=utf-8");
-    return httpd_resp_send(req, PAGINA, HTTPD_RESP_USE_STRLEN);
-}
-
-static esp_err_t comando_handler(httpd_req_t *req)
-{
-    bool esquerda = strcmp(req->uri, "/esquerda") == 0;
-    bool direita = strcmp(req->uri, "/direita") == 0;
-    bool ambos = strcmp(req->uri, "/ambos") == 0;
-
-    if (!esquerda && !direita && !ambos) {
-        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Comando invalido");
+    gpio_set_level(TRIG, 0); esp_rom_delay_us(2);
+    gpio_set_level(TRIG, 1); esp_rom_delay_us(10);
+    gpio_set_level(TRIG, 0);
+    limite = esp_timer_get_time() + TIMEOUT_ECHO_US;
+    while (!gpio_get_level(ECHO)) {
+        if (esp_timer_get_time() >= limite) return -1.0f;
     }
-
-    esp_err_t resultado = girar_motores(esquerda || ambos, direita || ambos);
-    if (resultado != ESP_OK) {
-        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Erro no timer");
+    int64_t inicio = esp_timer_get_time();
+    while (gpio_get_level(ECHO)) {
+        if (esp_timer_get_time() - inicio >= TIMEOUT_ECHO_US) return -1.0f;
     }
-
-    ESP_LOGI(TAG, "Comando: %s", req->uri);
-    return httpd_resp_sendstr(req, "OK");
+    float cm = (float)(esp_timer_get_time() - inicio) * 0.0343f / 2.0f;
+    return (cm >= 2.0f && cm <= 400.0f) ? cm : -1.0f;
 }
 
-static void iniciar_servidor(void)
+// Interrompe a manobra se a borda oposta for atingida.
+static bool manobra_segura(uint32_t tempo_ms, bool vigiar_front, bool vigiar_back)
 {
-    httpd_handle_t servidor = NULL;
-    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    ESP_ERROR_CHECK(httpd_start(&servidor, &config));
-
-    httpd_uri_t pagina = {
-        .uri = "/", .method = HTTP_GET, .handler = pagina_handler
-    };
-    httpd_uri_t direita = {
-        .uri = "/direita", .method = HTTP_POST, .handler = comando_handler
-    };
-    httpd_uri_t esquerda = {
-        .uri = "/esquerda", .method = HTTP_POST, .handler = comando_handler
-    };
-    httpd_uri_t ambos = {
-        .uri = "/ambos", .method = HTTP_POST, .handler = comando_handler
-    };
-
-    ESP_ERROR_CHECK(httpd_register_uri_handler(servidor, &pagina));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(servidor, &direita));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(servidor, &esquerda));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(servidor, &ambos));
+    for (uint32_t t = 0; t < tempo_ms; t += 10) {
+        if ((vigiar_front && borda_front()) || (vigiar_back && borda_back())) {
+            desligar_movimento(); return false;
+        }
+        esperar_ms(10);
+    }
+    return true;
 }
 
-static void iniciar_wifi(void)
+static void evasao_front(void)
 {
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_ap();
+    printf("Borda frontal: evasao\n");
+    desligar_movimento(); esperar_ms(100);
+    if (borda_back()) return;
+    mover_tras();
+    if (manobra_segura(400, false, true)) {
+        virar_esquerda();
+        if (manobra_segura(450, true, true)) {
+            mover_frente(); manobra_segura(300, true, false);
+        }
+    }
+    desligar_movimento();
+}
 
-    wifi_init_config_t wifi_config_padrao = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&wifi_config_padrao));
+static void evasao_back(void)
+{
+    printf("Borda traseira: evasao\n");
+    desligar_movimento(); esperar_ms(100);
+    if (borda_front()) return;
+    mover_frente();
+    if (manobra_segura(400, true, false)) {
+        virar_esquerda();
+        if (manobra_segura(450, true, true)) {
+            mover_frente(); manobra_segura(300, true, false);
+        }
+    }
+    desligar_movimento();
+}
 
-    wifi_config_t wifi = {0};
-    strncpy((char *)wifi.ap.ssid, WIFI_NOME, sizeof(wifi.ap.ssid) - 1);
-    strncpy((char *)wifi.ap.password, WIFI_SENHA, sizeof(wifi.ap.password) - 1);
-    wifi.ap.ssid_len = strlen(WIFI_NOME);
-    wifi.ap.channel = 1;
-    wifi.ap.max_connection = 2;
-    wifi.ap.authmode = WIFI_AUTH_WPA2_PSK;
+static void setup(void)
+{
+    gpio_config_t saidas = {
+        .pin_bit_mask = (1ULL << AIN1) | (1ULL << AIN2) | (1ULL << PWMA) |
+                        (1ULL << BIN1) | (1ULL << BIN2) | (1ULL << PWMB) |
+                        (1ULL << STBY) | (1ULL << TRIG),
+        .mode = GPIO_MODE_OUTPUT, .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE, .intr_type = GPIO_INTR_DISABLE
+    };
+    ESP_ERROR_CHECK(gpio_config(&saidas));
+    desligar_movimento(); gpio_set_level(TRIG, 0);
+    gpio_config_t entradas = {
+        .pin_bit_mask = (1ULL << ECHO) | (1ULL << TCRT_FRONT) | (1ULL << TCRT_BACK),
+        .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE, .intr_type = GPIO_INTR_DISABLE
+    };
+    ESP_ERROR_CHECK(gpio_config(&entradas));
+    printf("RoboStronda | Modo %d | Espera inicial de 5 s\n", MODO);
+    esperar_ms(TEMPO_INICIAL_MS);
+}
 
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &wifi));
-    ESP_ERROR_CHECK(esp_wifi_start());
+static void loop(void)
+{
+    static int64_t ultima_medicao = 0;
+    static float distancia = -1.0f;
+    // Prioridade maxima: sensores de borda.
+    bool frente = borda_front(), tras = borda_back();
+    if (frente && tras) { desligar_movimento(); esperar_ms(20); return; }
+    if (frente) { evasao_front(); distancia = -1; return; }
+    if (tras) { evasao_back(); distancia = -1; return; }
 
-    ESP_LOGI(TAG, "Rede Wi-Fi: %s", WIFI_NOME);
-    ESP_LOGI(TAG, "Abra no iPhone: http://192.168.4.1");
+    // O HC-SR04 precisa de intervalo entre disparos.
+    if (esp_timer_get_time() - ultima_medicao >= 65000) {
+        distancia = ler_distancia_cm();
+        ultima_medicao = esp_timer_get_time();
+        if (borda_front() || borda_back()) { desligar_movimento(); return; }
+    }
+    if (distancia > 0 && distancia <= DISTANCIA_ATAQUE_CM) mover_frente();
+    else virar_esquerda();
+    esperar_ms(10);
 }
 
 void app_main(void)
 {
-    gpio_config_t pinos = {
-        .pin_bit_mask = (1ULL << AIN1) | (1ULL << AIN2) |
-                        (1ULL << BIN1) | (1ULL << BIN2) |
-                        (1ULL << PWMA) | (1ULL << PWMB) |
-                        (1ULL << STBY),
-        .mode = GPIO_MODE_OUTPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE
-    };
-    ESP_ERROR_CHECK(gpio_config(&pinos));
-    parar_motores(NULL);
-
-    esp_timer_create_args_t timer_config = {
-        .callback = parar_motores,
-        .arg = NULL,
-        .dispatch_method = ESP_TIMER_TASK,
-        .name = "parada_2s"
-    };
-    ESP_ERROR_CHECK(esp_timer_create(&timer_config, &timer_parada));
-
-    esp_err_t resultado = nvs_flash_init();
-    if (resultado == ESP_ERR_NVS_NO_FREE_PAGES ||
-        resultado == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        resultado = nvs_flash_init();
+    setup();
+    while (true) {
+        switch (MODO) {
+            case 1: // Testar com as rodas suspensas.
+                mover(1, 0); esperar_ms(500); desligar_movimento(); esperar_ms(500);
+                mover(0, 1); esperar_ms(500); desligar_movimento(); esperar_ms(500);
+                mover_frente(); esperar_ms(500); desligar_movimento();
+                while (true) esperar_ms(1000);
+                break;
+            case 2:
+                printf("TCRT frente=%d traseira=%d\n", gpio_get_level(TCRT_FRONT), gpio_get_level(TCRT_BACK));
+                esperar_ms(200); break;
+            case 3:
+                printf("Distancia: %.1f cm\n", ler_distancia_cm());
+                esperar_ms(200); break;
+            default: loop(); break;
+        }
     }
-    ESP_ERROR_CHECK(resultado);
-
-    iniciar_wifi();
-    iniciar_servidor();
-    ESP_LOGI(TAG, "Controle pronto: esquerda, direita e ambos");
 }
